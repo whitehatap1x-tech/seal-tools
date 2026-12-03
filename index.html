@@ -88,28 +88,27 @@
   const TEXT_EXT = /\.(txt|md|markdown|json|js|mjs|cjs|ts|tsx|jsx|css|scss|html|htm|xml|svg|yaml|yml|toml|ini|cfg|conf|log|csv|tsv|py|rb|go|rs|java|c|h|cpp|hpp|cs|php|sh|bash|zsh|sql|env|gitignore|dockerfile|makefile|license)$/i;
   const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|tar|rar|7z|exe|dll|so|dylib|bin|mp3|mp4|wav|ogg|woff2?|ttf|otf)$/i;
 
-  // ----- repo config -----
-  // Priority: URL query ?repo=owner/name&branch=main  > localStorage > derive from Pages URL
+  // Files hidden from the tree. Case-insensitive, basename only.
+  const IGNORE_BASENAMES = new Set(['readme.md', 'index.html']);
+
+  function isIgnored(relPath) {
+    const base = relPath.split('/').pop().toLowerCase();
+    return IGNORE_BASENAMES.has(base);
+  }
+
   function resolveRepo() {
     const q = new URLSearchParams(location.search);
     let repo = q.get('repo');
     let branch = q.get('branch');
+    if (!repo) repo = localStorage.getItem('seal.repo') || '';
+    if (!branch) branch = localStorage.getItem('seal.branch') || '';
     if (!repo) {
-      repo = localStorage.getItem('seal.repo') || '';
-    }
-    if (!branch) {
-      branch = localStorage.getItem('seal.branch') || '';
-    }
-    if (!repo) {
-      const host = location.hostname; // e.g. user.github.io
+      const host = location.hostname;
       if (host.endsWith('.github.io')) {
         const owner = host.slice(0, -'.github.io'.length);
         const seg = location.pathname.split('/').filter(Boolean)[0];
-        if (seg && seg !== '') {
-          repo = owner + '/' + seg;
-        } else if (owner) {
-          repo = owner + '/' + owner + '.github.io';
-        }
+        if (seg && seg !== '') repo = owner + '/' + seg;
+        else if (owner) repo = owner + '/' + owner + '.github.io';
       }
     }
     if (!branch) branch = 'main';
@@ -118,67 +117,22 @@
 
   let cfg = resolveRepo();
 
-  function api(path) {
-    return 'https://api.github.com/repos/' + cfg.repo + path;
-  }
-
+  function api(path) { return 'https://api.github.com/repos/' + cfg.repo + path; }
   function rawUrl(relPath) {
     return 'https://raw.githubusercontent.com/' + cfg.repo + '/' + cfg.branch + '/' +
            relPath.split('/').map(encodeURIComponent).join('/');
   }
 
-  // ----- tree model -----
-  let root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
-  let flat = {}; // relPath -> node
-  let selectedId = null;
+  let root = { id: 'root', name: '', children: [], expanded: true };
+  let flat = {}; let flatDirs = {}; let selectedId = null;
 
   function setStatus(msg) { statusEl.textContent = msg; }
-
-  function buildFromPaths(entries) {
-    // entries: [{ path, type, size }]
-    root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
-    flat = {};
-    const dirs = { '': root };
-    entries.forEach(e => {
-      const parts = e.path.split('/');
-      let cur = '';
-      for (let i = 0; i < parts.length; i++) {
-        const seg = parts[i];
-        const parentPath = cur;
-        cur = cur ? cur + '/' + seg : seg;
-        if (i === parts.length - 1) {
-          if (e.type === 'tree') {
-            if (!dirs[cur]) dirs[cur] = mkDir(cur, seg);
-            dirs[cur].size = e.size;
-          } else if (e.type === 'blob') {
-            const f = { id: 'f:' + cur, name: seg, path: cur, file: true, size: e.size, children: null };
-            dirs[parentPath].children.push(f);
-            flat[cur] = f;
-          }
-        } else {
-          if (!dirs[cur]) dirs[cur] = mkDir(cur, seg);
-        }
-      }
-    });
-    sortRec(root);
-  }
-
-  function mkDir(path, name) {
-    const d = { id: 'd:' + path, name: name, path: path, file: false, children: [], expanded: false };
-    // attach to parent
-    const parentPath = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    const parent = parentPath === '' ? root : flatDirs[parentPath];
-    // handled by caller via dirs map; we push here once parent known
-    return d;
-  }
-
-  // simpler approach: build via nested map
-  let flatDirs = {};
 
   function buildTree(entries) {
     root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
     flat = {}; flatDirs = { '': root };
     entries.forEach(e => {
+      if (isIgnored(e.path)) return;
       const parts = e.path.split('/');
       let cur = '';
       for (let i = 0; i < parts.length; i++) {
@@ -199,7 +153,19 @@
         }
       }
     });
+    // prune empty dirs left behind by ignored files
+    prune(root);
     sortRec(root);
+  }
+
+  function prune(node) {
+    if (!node.children) return false;
+    node.children = node.children.filter(c => {
+      if (c.file) return true;
+      prune(c);
+      return c.children.length > 0;
+    });
+    return true;
   }
 
   function sortRec(node) {
@@ -220,7 +186,6 @@
     }
     setStatus('fetching ' + cfg.repo + '@' + cfg.branch + '…');
     try {
-      // get default branch if main missing
       let branch = cfg.branch;
       const repoResp = await fetch(api(''), { headers: { 'Accept': 'application/vnd.github+json' } });
       if (repoResp.status === 404) throw new Error('repo not found (private?)');
@@ -278,12 +243,8 @@
 
     row.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (node.file) {
-        selectFile(node);
-      } else {
-        node.expanded = !node.expanded;
-        render();
-      }
+      if (node.file) selectFile(node);
+      else { node.expanded = !node.expanded; render(); }
     });
 
     wrap.appendChild(row);
@@ -346,7 +307,6 @@
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  // settings dialog: use prompt() to stay dependency-free
   document.getElementById('btn-settings').addEventListener('click', () => {
     const repo = prompt('GitHub repo (owner/name):', cfg.repo || '');
     if (repo == null) return;
@@ -360,7 +320,6 @@
 
   document.getElementById('btn-reload').addEventListener('click', loadTree);
 
-  // boot
   setStatus('repo: ' + (cfg.repo || '(unset)'));
   if (cfg.repo) loadTree();
 })();
