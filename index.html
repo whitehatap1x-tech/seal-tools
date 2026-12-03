@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solution Explorer | File Reader</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --bg-alt: #252526;
+    --bg-hover: #2a2d2e;
+    --bg-active: #04395e;
+    --fg: #cccccc;
+    --fg-muted: #858585;
+    --accent: #007acc;
+    --border: #3c3c3c;
+    --font: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    height: 35px;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .toolbar button {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--fg);
+    padding: 3px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+  }
+  .toolbar button:hover { background: var(--bg-hover); }
+  .toolbar .path {
+    margin-left: auto;
+    color: var(--fg-muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 50%;
+  }
+  .split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .pane-header {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--fg-muted);
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .explorer {
+    width: 300px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+  }
+  .reader { flex: 1; }
+  .tree {
+    flex: 1;
+    overflow: auto;
+    padding: 4px 0;
+    user-select: none;
+  }
+  .node {
+    display: flex;
+    align-items: center;
+    padding: 2px 8px 2px 0;
+    cursor: pointer;
+    white-space: nowrap;
+    line-height: 22px;
+  }
+  .node:hover { background: var(--bg-hover); }
+  .node.selected { background: var(--bg-active); }
+  .node .arrow {
+    width: 16px;
+    text-align: center;
+    font-size: 9px;
+    color: var(--fg-muted);
+    flex-shrink: 0;
+    transition: transform 0.1s;
+  }
+  .node.expanded .arrow { transform: rotate(90deg); }
+  .node .icon { width: 18px; text-align: center; flex-shrink: 0; }
+  .node .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .children { display: none; }
+  .children.open { display: block; }
+  .reader {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .reader-body {
+    flex: 1;
+    overflow: auto;
+    padding: 16px 20px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--fg);
+  }
+  .reader-body.empty {
+    font-family: var(--font);
+    color: var(--fg-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-style: italic;
+  }
+  .reader-body .meta {
+    display: block;
+    color: var(--fg-muted);
+    font-family: var(--font);
+    font-size: 11px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 24px;
+    text-align: center;
+    color: var(--fg-muted);
+    margin: 20px;
+  }
+  .drop-zone.active { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button id="btn-open-files">Open Files</button>
+  <button id="btn-open-dir">Open Folder</button>
+  <button id="btn-clear">Clear</button>
+  <span class="path" id="current-path">—</span>
+</div>
+
+<div class="split">
+  <div class="pane explorer">
+    <div class="pane-header">Solution Explorer</div>
+    <div class="tree" id="tree"></div>
+  </div>
+  <div class="pane reader">
+    <div class="pane-header">File Reader</div>
+    <div class="reader-body empty" id="reader">Select a file to read</div>
+  </div>
+</div>
+
+<input type="file" id="file-input" multiple style="display:none">
+<input type="file" id="dir-input" webkitdirectory style="display:none">
+
+<script>
+(function () {
+  const treeEl = document.getElementById('tree');
+  const readerEl = document.getElementById('reader');
+  const pathEl = document.getElementById('current-path');
+  const fileInput = document.getElementById('file-input');
+  const dirInput = document.getElementById('dir-input');
+
+  const TEXT_EXT = /\.(txt|md|markdown|json|js|mjs|cjs|ts|tsx|jsx|css|scss|html|htm|xml|svg|yaml|yml|toml|ini|cfg|conf|log|csv|tsv|py|rb|go|rs|java|c|h|cpp|hpp|cs|php|sh|bash|zsh|sql|env|gitignore|dockerfile|makefile)$/i;
+  const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|tar|rar|7z|exe|dll|so|dylib|bin|mp3|mp4|wav|ogg|woff2?|ttf|otf)$/i;
+
+  let nodes = [];          // root-level entries
+  let selectedId = null;
+  let nextId = 1;
+
+  function makeId() { return 'n' + (nextId++); }
+
+  function reset() {
+    nodes = [];
+    selectedId = null;
+    nextId = 1;
+    treeEl.innerHTML = '';
+    readerEl.className = 'reader-body empty';
+    readerEl.textContent = 'Select a file to read';
+    pathEl.textContent = '—';
+  }
+
+  function basename(name) {
+    const parts = name.split('/');
+    return parts[parts.length - 1];
+  }
+
+  function addFiles(fileList) {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+    // If folder picker gave us paths, build a tree from webkitRelativePath
+    const anyRel = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
+    if (anyRel) {
+      files.forEach(f => insertByPath(f.webkitRelativePath, f));
+    } else {
+      files.forEach(f => insertFlat(f.name, f));
+    }
+    render();
+  }
+
+  function insertFlat(name, file) {
+    nodes.push({
+      id: makeId(),
+      name: name,
+      file: file,
+      children: null,
+      expanded: false
+    });
+  }
+
+  function insertByPath(relPath, file) {
+    const parts = relPath.split('/').filter(Boolean);
+    // drop the top-level root folder name if present
+    const start = nodes;
+    let current = start;
+    let parentExpanded = null;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      let folder = current.find(n => n.name === seg && n.children);
+      if (!folder) {
+        folder = { id: makeId(), name: seg, file: null, children: [], expanded: false };
+        current.push(folder);
+      }
+      if (i === 0) parentExpanded = folder;
+      current = folder.children;
+    }
+    const fname = parts[parts.length - 1];
+    const existing = current.find(n => n.name === fname);
+    if (!existing) {
+      current.push({ id: makeId(), name: fname, file: file, children: null, expanded: false });
+    }
+    if (parentExpanded) parentExpanded.expanded = true;
+  }
+
+  function sortNodes(arr) {
+    arr.sort((a, b) => {
+      const aDir = !!a.children;
+      const bDir = !!b.children;
+      if (aDir !== bDir) return aDir ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  function render() {
+    sortNodes(nodes);
+    treeEl.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    nodes.forEach(n => frag.appendChild(renderNode(n, 0)));
+    treeEl.appendChild(frag);
+  }
+
+  function renderNode(node, depth) {
+    const wrap = document.createElement('div');
+
+    const row = document.createElement('div');
+    row.className = 'node';
+    row.style.paddingLeft = (depth * 14 + 4) + 'px';
+    row.dataset.id = node.id;
+    if (node.id === selectedId) row.classList.add('selected');
+    if (node.children && node.expanded) row.classList.add('expanded');
+
+    const arrow = document.createElement('span');
+    arrow.className = 'arrow';
+    arrow.textContent = node.children ? '▶' : '';
+    row.appendChild(arrow);
+
+    const icon = document.createElement('span');
+    icon.className = 'icon';
+    if (node.children) icon.textContent = node.expanded ? '📂' : '📁';
+    else icon.textContent = '📄';
+    row.appendChild(icon);
+
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = node.name;
+    row.appendChild(label);
+
+    row.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (node.children) {
+        node.expanded = !node.expanded;
+        render();
+      } else {
+        selectFile(node);
+      }
+    });
+
+    wrap.appendChild(row);
+
+    if (node.children) {
+      const kids = document.createElement('div');
+      kids.className = 'children' + (node.expanded ? ' open' : '');
+      sortNodes(node.children);
+      node.children.forEach(c => kids.appendChild(renderNode(c, depth + 1)));
+      wrap.appendChild(kids);
+    }
+    return wrap;
+  }
+
+  function selectFile(node) {
+    selectedId = node.id;
+    render();
+    pathEl.textContent = node.name;
+
+    if (BIN_EXT.test(node.name) && !TEXT_EXT.test(node.name)) {
+      showMessage(node, 'Binary file. No inline preview.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      showContent(node, reader.result);
+    };
+    reader.onerror = () => {
+      showMessage(node, 'Failed to read file.');
+    };
+    reader.readAsText(node.file);
+  }
+
+  function showContent(node, text) {
+    readerEl.className = 'reader-body';
+    readerEl.innerHTML = '';
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    const size = formatSize(node.file.size);
+    meta.textContent = node.name + '  ·  ' + size + '  ·  ' + (node.file.type || 'unknown type');
+    readerEl.appendChild(meta);
+    readerEl.appendChild(document.createTextNode(text));
+  }
+
+  function showMessage(node, msg) {
+    readerEl.className = 'reader-body';
+    readerEl.innerHTML = '';
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = node.name + '  ·  ' + formatSize(node.file.size);
+    readerEl.appendChild(meta);
+    readerEl.appendChild(document.createTextNode(msg));
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  document.getElementById('btn-open-files').addEventListener('click', () => fileInput.click());
+  document.getElementById('btn-open-dir').addEventListener('click', () => dirInput.click());
+  document.getElementById('btn-clear').addEventListener('click', reset);
+
+  fileInput.addEventListener('change', (e) => {
+    addFiles(e.target.files);
+    fileInput.value = '';
+  });
+  dirInput.addEventListener('change', (e) => {
+    addFiles(e.target.files);
+    dirInput.value = '';
+  });
+
+  // Drag and drop onto the window
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      addFiles(e.dataTransfer.files);
+    }
+  });
+})();
+</script>
+</body>
+</html>
