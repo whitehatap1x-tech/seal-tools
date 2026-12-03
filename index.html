@@ -6,173 +6,64 @@
 <title>Solution Explorer | File Reader</title>
 <style>
   :root {
-    --bg: #1e1e1e;
-    --bg-alt: #252526;
-    --bg-hover: #2a2d2e;
-    --bg-active: #04395e;
-    --fg: #cccccc;
-    --fg-muted: #858585;
-    --accent: #007acc;
-    --border: #3c3c3c;
+    --bg: #1e1e1e; --bg-alt: #252526; --bg-hover: #2a2d2e; --bg-active: #04395e;
+    --fg: #cccccc; --fg-muted: #858585; --accent: #007acc; --border: #3c3c3c;
     --font: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
     --mono: "Cascadia Code", "Fira Code", Consolas, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
-  body {
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font);
-    font-size: 13px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .toolbar {
-    display: flex;
-    align-items: center;
-    height: 35px;
-    background: var(--bg-alt);
-    border-bottom: 1px solid var(--border);
-    padding: 0 8px;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-  .toolbar button {
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--fg);
-    padding: 3px 10px;
-    border-radius: 3px;
-    cursor: pointer;
-    font-family: inherit;
-    font-size: 12px;
-  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px;
+         display: flex; flex-direction: column; overflow: hidden; }
+  .toolbar { display: flex; align-items: center; height: 35px; background: var(--bg-alt);
+             border-bottom: 1px solid var(--border); padding: 0 8px; gap: 6px; flex-shrink: 0; }
+  .toolbar button { background: transparent; border: 1px solid transparent; color: var(--fg);
+                    padding: 3px 10px; border-radius: 3px; cursor: pointer;
+                    font-family: inherit; font-size: 12px; }
   .toolbar button:hover { background: var(--bg-hover); }
-  .toolbar .path {
-    margin-left: auto;
-    color: var(--fg-muted);
-    font-family: var(--mono);
-    font-size: 12px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 50%;
-  }
-  .split {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .pane {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
-  .pane-header {
-    height: 30px;
-    display: flex;
-    align-items: center;
-    padding: 0 12px;
-    background: var(--bg-alt);
-    border-bottom: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--fg-muted);
-    flex-shrink: 0;
-    user-select: none;
-  }
-  .explorer {
-    width: 300px;
-    flex-shrink: 0;
-    border-right: 1px solid var(--border);
-  }
+  .toolbar .status { margin-left: 12px; color: var(--fg-muted); font-size: 12px; }
+  .toolbar .path { margin-left: auto; color: var(--fg-muted); font-family: var(--mono);
+                   font-size: 12px; white-space: nowrap; overflow: hidden;
+                   text-overflow: ellipsis; max-width: 45%; }
+  .split { display: flex; flex: 1; min-height: 0; }
+  .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .pane-header { height: 30px; display: flex; align-items: center; padding: 0 12px;
+                 background: var(--bg-alt); border-bottom: 1px solid var(--border);
+                 border-right: 1px solid var(--border); font-size: 11px;
+                 text-transform: uppercase; letter-spacing: 0.5px; color: var(--fg-muted);
+                 flex-shrink: 0; user-select: none; }
+  .explorer { width: 320px; flex-shrink: 0; border-right: 1px solid var(--border); }
   .reader { flex: 1; }
-  .tree {
-    flex: 1;
-    overflow: auto;
-    padding: 4px 0;
-    user-select: none;
-  }
-  .node {
-    display: flex;
-    align-items: center;
-    padding: 2px 8px 2px 0;
-    cursor: pointer;
-    white-space: nowrap;
-    line-height: 22px;
-  }
+  .tree { flex: 1; overflow: auto; padding: 4px 0; user-select: none; }
+  .node { display: flex; align-items: center; padding: 2px 8px 2px 0; cursor: pointer;
+          white-space: nowrap; line-height: 22px; }
   .node:hover { background: var(--bg-hover); }
   .node.selected { background: var(--bg-active); }
-  .node .arrow {
-    width: 16px;
-    text-align: center;
-    font-size: 9px;
-    color: var(--fg-muted);
-    flex-shrink: 0;
-    transition: transform 0.1s;
-  }
+  .node .arrow { width: 16px; text-align: center; font-size: 9px; color: var(--fg-muted);
+                 flex-shrink: 0; transition: transform 0.1s; }
   .node.expanded .arrow { transform: rotate(90deg); }
   .node .icon { width: 18px; text-align: center; flex-shrink: 0; }
-  .node .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .node .label { overflow: hidden; text-overflow: ellipsis; }
   .children { display: none; }
   .children.open { display: block; }
-  .reader {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .reader-body {
-    flex: 1;
-    overflow: auto;
-    padding: 16px 20px;
-    font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: var(--fg);
-  }
-  .reader-body.empty {
-    font-family: var(--font);
-    color: var(--fg-muted);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-style: italic;
-  }
-  .reader-body .meta {
-    display: block;
-    color: var(--fg-muted);
-    font-family: var(--font);
-    font-size: 11px;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .drop-zone {
-    border: 2px dashed var(--border);
-    border-radius: 6px;
-    padding: 24px;
-    text-align: center;
-    color: var(--fg-muted);
-    margin: 20px;
-  }
-  .drop-zone.active { border-color: var(--accent); color: var(--accent); }
+  .reader-body { flex: 1; overflow: auto; padding: 16px 20px; font-family: var(--mono);
+                 font-size: 13px; line-height: 1.5; white-space: pre-wrap;
+                 word-break: break-word; color: var(--fg); }
+  .reader-body.empty { font-family: var(--font); color: var(--fg-muted);
+                       display: flex; align-items: center; justify-content: center;
+                       font-style: italic; }
+  .reader-body .meta { display: block; color: var(--fg-muted); font-family: var(--font);
+                       font-size: 11px; margin-bottom: 12px; padding-bottom: 8px;
+                       border-bottom: 1px solid var(--border); }
+  .reader-body a { color: var(--accent); }
 </style>
 </head>
 <body>
 
 <div class="toolbar">
-  <button id="btn-open-files">Open Files</button>
-  <button id="btn-open-dir">Open Folder</button>
-  <button id="btn-clear">Clear</button>
+  <button id="btn-reload">Reload Tree</button>
+  <button id="btn-settings">Repo Settings</button>
+  <span class="status" id="status">init…</span>
   <span class="path" id="current-path">—</span>
 </div>
 
@@ -187,124 +78,197 @@
   </div>
 </div>
 
-<input type="file" id="file-input" multiple style="display:none">
-<input type="file" id="dir-input" webkitdirectory style="display:none">
-
 <script>
 (function () {
   const treeEl = document.getElementById('tree');
   const readerEl = document.getElementById('reader');
   const pathEl = document.getElementById('current-path');
-  const fileInput = document.getElementById('file-input');
-  const dirInput = document.getElementById('dir-input');
+  const statusEl = document.getElementById('status');
 
-  const TEXT_EXT = /\.(txt|md|markdown|json|js|mjs|cjs|ts|tsx|jsx|css|scss|html|htm|xml|svg|yaml|yml|toml|ini|cfg|conf|log|csv|tsv|py|rb|go|rs|java|c|h|cpp|hpp|cs|php|sh|bash|zsh|sql|env|gitignore|dockerfile|makefile)$/i;
+  const TEXT_EXT = /\.(txt|md|markdown|json|js|mjs|cjs|ts|tsx|jsx|css|scss|html|htm|xml|svg|yaml|yml|toml|ini|cfg|conf|log|csv|tsv|py|rb|go|rs|java|c|h|cpp|hpp|cs|php|sh|bash|zsh|sql|env|gitignore|dockerfile|makefile|license)$/i;
   const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|tar|rar|7z|exe|dll|so|dylib|bin|mp3|mp4|wav|ogg|woff2?|ttf|otf)$/i;
 
-  let nodes = [];          // root-level entries
-  let selectedId = null;
-  let nextId = 1;
-
-  function makeId() { return 'n' + (nextId++); }
-
-  function reset() {
-    nodes = [];
-    selectedId = null;
-    nextId = 1;
-    treeEl.innerHTML = '';
-    readerEl.className = 'reader-body empty';
-    readerEl.textContent = 'Select a file to read';
-    pathEl.textContent = '—';
-  }
-
-  function basename(name) {
-    const parts = name.split('/');
-    return parts[parts.length - 1];
-  }
-
-  function addFiles(fileList) {
-    const files = Array.from(fileList);
-    if (!files.length) return;
-    // If folder picker gave us paths, build a tree from webkitRelativePath
-    const anyRel = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
-    if (anyRel) {
-      files.forEach(f => insertByPath(f.webkitRelativePath, f));
-    } else {
-      files.forEach(f => insertFlat(f.name, f));
+  // ----- repo config -----
+  // Priority: URL query ?repo=owner/name&branch=main  > localStorage > derive from Pages URL
+  function resolveRepo() {
+    const q = new URLSearchParams(location.search);
+    let repo = q.get('repo');
+    let branch = q.get('branch');
+    if (!repo) {
+      repo = localStorage.getItem('seal.repo') || '';
     }
-    render();
-  }
-
-  function insertFlat(name, file) {
-    nodes.push({
-      id: makeId(),
-      name: name,
-      file: file,
-      children: null,
-      expanded: false
-    });
-  }
-
-  function insertByPath(relPath, file) {
-    const parts = relPath.split('/').filter(Boolean);
-    // drop the top-level root folder name if present
-    const start = nodes;
-    let current = start;
-    let parentExpanded = null;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const seg = parts[i];
-      let folder = current.find(n => n.name === seg && n.children);
-      if (!folder) {
-        folder = { id: makeId(), name: seg, file: null, children: [], expanded: false };
-        current.push(folder);
+    if (!branch) {
+      branch = localStorage.getItem('seal.branch') || '';
+    }
+    if (!repo) {
+      const host = location.hostname; // e.g. user.github.io
+      if (host.endsWith('.github.io')) {
+        const owner = host.slice(0, -'.github.io'.length);
+        const seg = location.pathname.split('/').filter(Boolean)[0];
+        if (seg && seg !== '') {
+          repo = owner + '/' + seg;
+        } else if (owner) {
+          repo = owner + '/' + owner + '.github.io';
+        }
       }
-      if (i === 0) parentExpanded = folder;
-      current = folder.children;
     }
-    const fname = parts[parts.length - 1];
-    const existing = current.find(n => n.name === fname);
-    if (!existing) {
-      current.push({ id: makeId(), name: fname, file: file, children: null, expanded: false });
-    }
-    if (parentExpanded) parentExpanded.expanded = true;
+    if (!branch) branch = 'main';
+    return { repo, branch };
   }
 
-  function sortNodes(arr) {
-    arr.sort((a, b) => {
-      const aDir = !!a.children;
-      const bDir = !!b.children;
+  let cfg = resolveRepo();
+
+  function api(path) {
+    return 'https://api.github.com/repos/' + cfg.repo + path;
+  }
+
+  function rawUrl(relPath) {
+    return 'https://raw.githubusercontent.com/' + cfg.repo + '/' + cfg.branch + '/' +
+           relPath.split('/').map(encodeURIComponent).join('/');
+  }
+
+  // ----- tree model -----
+  let root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
+  let flat = {}; // relPath -> node
+  let selectedId = null;
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+
+  function buildFromPaths(entries) {
+    // entries: [{ path, type, size }]
+    root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
+    flat = {};
+    const dirs = { '': root };
+    entries.forEach(e => {
+      const parts = e.path.split('/');
+      let cur = '';
+      for (let i = 0; i < parts.length; i++) {
+        const seg = parts[i];
+        const parentPath = cur;
+        cur = cur ? cur + '/' + seg : seg;
+        if (i === parts.length - 1) {
+          if (e.type === 'tree') {
+            if (!dirs[cur]) dirs[cur] = mkDir(cur, seg);
+            dirs[cur].size = e.size;
+          } else if (e.type === 'blob') {
+            const f = { id: 'f:' + cur, name: seg, path: cur, file: true, size: e.size, children: null };
+            dirs[parentPath].children.push(f);
+            flat[cur] = f;
+          }
+        } else {
+          if (!dirs[cur]) dirs[cur] = mkDir(cur, seg);
+        }
+      }
+    });
+    sortRec(root);
+  }
+
+  function mkDir(path, name) {
+    const d = { id: 'd:' + path, name: name, path: path, file: false, children: [], expanded: false };
+    // attach to parent
+    const parentPath = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    const parent = parentPath === '' ? root : flatDirs[parentPath];
+    // handled by caller via dirs map; we push here once parent known
+    return d;
+  }
+
+  // simpler approach: build via nested map
+  let flatDirs = {};
+
+  function buildTree(entries) {
+    root = { id: 'root', name: cfg.repo.split('/')[1] || 'repo', children: [], expanded: true };
+    flat = {}; flatDirs = { '': root };
+    entries.forEach(e => {
+      const parts = e.path.split('/');
+      let cur = '';
+      for (let i = 0; i < parts.length; i++) {
+        const seg = parts[i];
+        const parentPath = cur;
+        cur = cur ? cur + '/' + seg : seg;
+        const isLast = i === parts.length - 1;
+        if (!isLast || e.type === 'tree') {
+          if (!flatDirs[cur]) {
+            const d = { id: 'd:' + cur, name: seg, path: cur, file: false, children: [], expanded: false };
+            flatDirs[parentPath].children.push(d);
+            flatDirs[cur] = d;
+          }
+        } else {
+          const f = { id: 'f:' + cur, name: seg, path: cur, file: true, size: e.size, children: null };
+          flatDirs[parentPath].children.push(f);
+          flat[cur] = f;
+        }
+      }
+    });
+    sortRec(root);
+  }
+
+  function sortRec(node) {
+    if (!node.children) return;
+    node.children.sort((a, b) => {
+      const aDir = !a.file, bDir = !b.file;
       if (aDir !== bDir) return aDir ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
+    node.children.forEach(sortRec);
+  }
+
+  async function loadTree() {
+    if (!cfg.repo || !cfg.repo.includes('/')) {
+      setStatus('no repo configured');
+      treeEl.innerHTML = '';
+      return;
+    }
+    setStatus('fetching ' + cfg.repo + '@' + cfg.branch + '…');
+    try {
+      // get default branch if main missing
+      let branch = cfg.branch;
+      const repoResp = await fetch(api(''), { headers: { 'Accept': 'application/vnd.github+json' } });
+      if (repoResp.status === 404) throw new Error('repo not found (private?)');
+      if (repoResp.ok) {
+        const repoData = await repoResp.json();
+        if (repoData.default_branch && !localStorage.getItem('seal.branch')) {
+          branch = repoData.default_branch;
+          cfg.branch = branch;
+        }
+      }
+      const treeResp = await fetch(api('/git/trees/' + encodeURIComponent(branch) + '?recursive=1'),
+                                   { headers: { 'Accept': 'application/vnd.github+json' } });
+      if (!treeResp.ok) throw new Error('tree ' + treeResp.status);
+      const data = await treeResp.json();
+      buildTree(data.tree);
+      render();
+      setStatus(data.tree.length + ' entries · ' + cfg.repo + '@' + cfg.branch);
+    } catch (err) {
+      setStatus('error: ' + err.message);
+      readerEl.className = 'reader-body empty';
+      readerEl.textContent = 'Failed to load repo tree. ' + err.message;
+    }
   }
 
   function render() {
-    sortNodes(nodes);
     treeEl.innerHTML = '';
     const frag = document.createDocumentFragment();
-    nodes.forEach(n => frag.appendChild(renderNode(n, 0)));
+    frag.appendChild(renderNode(root, 0, true));
     treeEl.appendChild(frag);
   }
 
-  function renderNode(node, depth) {
+  function renderNode(node, depth, isRoot) {
     const wrap = document.createElement('div');
-
     const row = document.createElement('div');
     row.className = 'node';
-    row.style.paddingLeft = (depth * 14 + 4) + 'px';
+    row.style.paddingLeft = (isRoot ? 4 : depth * 14 + 4) + 'px';
     row.dataset.id = node.id;
     if (node.id === selectedId) row.classList.add('selected');
-    if (node.children && node.expanded) row.classList.add('expanded');
+    if (!node.file && node.expanded) row.classList.add('expanded');
 
     const arrow = document.createElement('span');
     arrow.className = 'arrow';
-    arrow.textContent = node.children ? '▶' : '';
+    arrow.textContent = node.file ? '' : '▶';
     row.appendChild(arrow);
 
     const icon = document.createElement('span');
     icon.className = 'icon';
-    if (node.children) icon.textContent = node.expanded ? '📂' : '📁';
-    else icon.textContent = '📄';
+    icon.textContent = node.file ? '📄' : (node.expanded ? '📂' : '📁');
     row.appendChild(icon);
 
     const label = document.createElement('span');
@@ -314,55 +278,55 @@
 
     row.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (node.children) {
+      if (node.file) {
+        selectFile(node);
+      } else {
         node.expanded = !node.expanded;
         render();
-      } else {
-        selectFile(node);
       }
     });
 
     wrap.appendChild(row);
 
-    if (node.children) {
+    if (!node.file && node.children) {
       const kids = document.createElement('div');
       kids.className = 'children' + (node.expanded ? ' open' : '');
-      sortNodes(node.children);
-      node.children.forEach(c => kids.appendChild(renderNode(c, depth + 1)));
+      node.children.forEach(c => kids.appendChild(renderNode(c, depth + 1, false)));
       wrap.appendChild(kids);
     }
     return wrap;
   }
 
-  function selectFile(node) {
+  async function selectFile(node) {
     selectedId = node.id;
+    pathEl.textContent = node.path;
     render();
-    pathEl.textContent = node.name;
 
     if (BIN_EXT.test(node.name) && !TEXT_EXT.test(node.name)) {
-      showMessage(node, 'Binary file. No inline preview.');
+      showMessage(node, 'Binary file. No inline preview. Link: ' + rawUrl(node.path));
       return;
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      showContent(node, reader.result);
-    };
-    reader.onerror = () => {
-      showMessage(node, 'Failed to read file.');
-    };
-    reader.readAsText(node.file);
-  }
-
-  function showContent(node, text) {
     readerEl.className = 'reader-body';
     readerEl.innerHTML = '';
     const meta = document.createElement('span');
     meta.className = 'meta';
-    const size = formatSize(node.file.size);
-    meta.textContent = node.name + '  ·  ' + size + '  ·  ' + (node.file.type || 'unknown type');
+    meta.textContent = node.path + '  ·  ' + (node.size != null ? formatSize(node.size) : '?');
     readerEl.appendChild(meta);
-    readerEl.appendChild(document.createTextNode(text));
+    readerEl.appendChild(document.createTextNode('loading…'));
+
+    try {
+      const resp = await fetch(rawUrl(node.path), { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const text = await resp.text();
+      readerEl.innerHTML = '';
+      const meta2 = document.createElement('span');
+      meta2.className = 'meta';
+      meta2.textContent = node.path + '  ·  ' + (node.size != null ? formatSize(node.size) : '?');
+      readerEl.appendChild(meta2);
+      readerEl.appendChild(document.createTextNode(text));
+    } catch (err) {
+      showMessage(node, 'fetch failed: ' + err.message);
+    }
   }
 
   function showMessage(node, msg) {
@@ -370,40 +334,35 @@
     readerEl.innerHTML = '';
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = node.name + '  ·  ' + formatSize(node.file.size);
+    meta.textContent = node.path;
     readerEl.appendChild(meta);
     readerEl.appendChild(document.createTextNode(msg));
   }
 
   function formatSize(bytes) {
+    if (bytes == null) return '?';
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  document.getElementById('btn-open-files').addEventListener('click', () => fileInput.click());
-  document.getElementById('btn-open-dir').addEventListener('click', () => dirInput.click());
-  document.getElementById('btn-clear').addEventListener('click', reset);
+  // settings dialog: use prompt() to stay dependency-free
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    const repo = prompt('GitHub repo (owner/name):', cfg.repo || '');
+    if (repo == null) return;
+    const branch = prompt('Branch:', cfg.branch || 'main');
+    if (branch == null) return;
+    localStorage.setItem('seal.repo', repo.trim());
+    localStorage.setItem('seal.branch', branch.trim());
+    cfg = { repo: repo.trim(), branch: branch.trim() };
+    loadTree();
+  });
 
-  fileInput.addEventListener('change', (e) => {
-    addFiles(e.target.files);
-    fileInput.value = '';
-  });
-  dirInput.addEventListener('change', (e) => {
-    addFiles(e.target.files);
-    dirInput.value = '';
-  });
+  document.getElementById('btn-reload').addEventListener('click', loadTree);
 
-  // Drag and drop onto the window
-  window.addEventListener('dragover', (e) => {
-    e.preventDefault();
-  });
-  window.addEventListener('drop', (e) => {
-    e.preventDefault();
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-      addFiles(e.dataTransfer.files);
-    }
-  });
+  // boot
+  setStatus('repo: ' + (cfg.repo || '(unset)'));
+  if (cfg.repo) loadTree();
 })();
 </script>
 </body>
